@@ -4,14 +4,32 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  PLUGINVAL_URL: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -A x64
-      - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Build and test
+        shell: pwsh
+        run: ./build.ps1 all -Config Release
+
+      - name: Download pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "$env:PLUGINVAL_URL/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval-extract -Force
+          New-Item -ItemType Directory -Force tools\bin | Out-Null
+          $exe = Get-ChildItem -Path pluginval-extract -Recurse -Filter pluginval.exe | Select-Object -First 1
+          Copy-Item $exe.FullName tools\bin\pluginval.exe
+
+      - name: Validate (Steinberg validator + pluginval)
+        shell: pwsh
+        run: ./build.ps1 validate -Config Release
+
       - uses: actions/upload-artifact@v4
         with:
           name: zockwerk-windows
@@ -19,3 +37,62 @@ jobs:
             build/app/Zockwerk_artefacts/Release/Standalone
             build/app/Zockwerk_artefacts/Release/VST3
             LICENSE
+
+  macos:
+    runs-on: macos-latest
+    env:
+      BUNDLE: build-macos/app/Zockwerk_artefacts/Release/VST3/Zockwerk.vst3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: command -v ninja >/dev/null || brew install ninja
+      - name: Configure
+        run: cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      - name: Build
+        run: cmake --build build-macos --parallel
+      - name: Test
+        run: ctest --test-dir build-macos --output-on-failure
+      - name: Validate (Steinberg validator)
+        run: |
+          (cd tools/vst3validator && cmake --preset validator-macos && cmake --build --preset validator-macos --parallel)
+          validator=$(find build-macos/vst3validator -type f -name validator | head -n 1)
+          test -n "$validator"
+          "$validator" "$BUNDLE"
+      - name: Validate (pluginval)
+        run: |
+          curl -fsSL -o pluginval.zip "$PLUGINVAL_URL/pluginval_macOS.zip"
+          unzip -q pluginval.zip -d pluginval-extract
+          pluginval-extract/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate "$BUNDLE"
+
+  linux:
+    runs-on: ubuntu-22.04
+    env:
+      BUNDLE: build-linux/app/Zockwerk_artefacts/Release/VST3/Zockwerk.vst3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build xvfb openbox fonts-dejavu-core \
+            libasound2-dev libjack-jackd2-dev ladspa-sdk libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libxi-dev libxkbcommon-dev libudev-dev libglu1-mesa-dev mesa-common-dev \
+            libgtk-3-dev libgtkmm-3.0-dev
+      - name: Configure
+        run: cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-linux --parallel
+      - name: Test
+        run: tools/ci/xvfb-wm.sh ctest --test-dir build-linux --output-on-failure
+      - name: Validate (Steinberg validator)
+        run: |
+          (cd tools/vst3validator && cmake --preset validator-linux && cmake --build --preset validator-linux --parallel)
+          validator=$(find build-linux/vst3validator -type f -name validator | head -n 1)
+          test -n "$validator"
+          tools/ci/xvfb-wm.sh "$validator" "$BUNDLE"
+      - name: Validate (pluginval)
+        run: |
+          curl -fsSL -o pluginval.zip "$PLUGINVAL_URL/pluginval_Linux.zip"
+          unzip -q pluginval.zip -d pluginval-extract
+          chmod +x pluginval-extract/pluginval
+          tools/ci/xvfb-wm.sh pluginval-extract/pluginval --strictness-level 5 --validate-in-process --validate "$BUNDLE"
