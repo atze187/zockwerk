@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "name": "Snake Bass",
+  "seed": 1,
+  "scene": { "id": "snake", "version": 1, "config": { "stepsPerSecond": 8 } },
+  "sound": {
+    "id": "square-bass",
+    "version": 1,
+    "params": { "osc.glide": 0, "env.decay": 180, "amp.volume": 0.7 }
+  },
+  "input": {
+    "steer.x": ["leftx", "dpadx", "arrowx"],
+    "steer.y": ["lefty", "dpady", "arrowy"],
+    "boost": ["south", "space"]
+  },
+  "mapping": [
+    { "from": "snake.head.y", "to": "osc.pitch", "mode": "replace", "range": [28, 52],
+      "holdOn": "snake.onStep", "quantize": { "root": "E", "scale": "minor-pentatonic" } },
+    { "from": "snake.head.x", "to": "filter.cutoff", "mode": "replace",
+      "curve": "exp", "range": [120, 4000], "smoothMs": 20 },
+    { "from": "snake.length", "to": "osc.width", "mode": "replace", "invert": true, "range": [0.1, 0.5] },
+    { "from": "snake.onStep", "to": "env.trigger", "range": [0, 0.8] }
+  ]
+}

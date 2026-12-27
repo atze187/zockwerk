@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "name": "Pong Bass",
+  "seed": 1,
+  "scene": { "id": "pong", "version": 1, "config": { "opponent": "cpu" } },
+  "sound": {
+    "id": "square-bass",
+    "version": 1,
+    "params": { "osc.glide": 0, "env.decay": 900, "amp.volume": 0.7 }
+  },
+  "input": {
+    "left.move": ["lefty", "dpady", "wasdy"],
+    "right.move": ["righty", "arrowy"]
+  },
+  "mapping": [
+    { "from": "ball.y", "to": "osc.pitch", "mode": "replace", "range": [28, 52],
+      "holdOn": "ball.onPaddleHit", "quantize": { "root": "E", "scale": "minor-pentatonic" } },
+    { "from": "ball.speed", "to": "filter.cutoff", "mode": "replace",
+      "curve": "exp", "range": [200, 5000], "smoothMs": 20 },
+    { "from": "paddle.left.y", "to": "osc.width", "mode": "replace", "range": [0.1, 0.5] },
+    { "from": "ball.onPaddleHit", "to": "env.trigger", "range": [0.5, 1] },
+    { "from": "ball.onWallBounce", "to": "env.trigger", "range": [0.2, 0.5] }
+  ]
+}
